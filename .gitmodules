@@ -1,9 +1,11 @@
 [submodule "panda"]
   path = panda
-  url = ../../commaai/panda.git
+  url = ../../yaoxin1111/panda.git
+  branch = v1.0-prius-dsu-keepalive
 [submodule "opendbc"]
   path = opendbc_repo
-  url = ../../commaai/opendbc.git
+  url = ../../yaoxin1111/opendbc.git
+  branch = v1.0-prius-unplugged-dsu
 [submodule "msgq"]
   path = msgq_repo
   url = ../../commaai/msgq.git
