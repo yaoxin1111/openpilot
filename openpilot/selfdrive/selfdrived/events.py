@@ -262,6 +262,23 @@ def below_steer_speed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.S
     Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 0.4)
 
 
+def lane_change_blocked_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  direction = sm['modelV2'].meta.laneChangeDirection
+  blindspot = ((CS.leftBlindspot and direction == log.LaneChangeDirection.left) or
+               (CS.rightBlindspot and direction == log.LaneChangeDirection.right))
+  if blindspot:
+    text = "Car in Blindspot" if HARDWARE.get_device_type() == 'mici' else "Car Detected in Blindspot"
+    audible = AudibleAlert.prompt
+  else:
+    text = "Road Edge Detected"
+    audible = AudibleAlert.none
+  return Alert(
+    text,
+    "",
+    AlertStatus.userPrompt, AlertSize.small,
+    Priority.LOW, VisualAlert.none, audible, .1)
+
+
 def calibration_incomplete_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   first_word = 'Recalibrating' if sm['extrinsicsCalibration'].calStatus == log.ExtrinsicsCalibration.Status.recalibrating else 'Calibrating'
   return Alert(
@@ -618,11 +635,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.laneChangeBlocked: {
-    ET.WARNING: Alert(
-      "Car Detected in Blindspot",
-      "",
-      AlertStatus.userPrompt, AlertSize.small,
-      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1),
+    ET.WARNING: lane_change_blocked_alert,
   },
 
   EventName.laneChange: {
@@ -1066,11 +1079,7 @@ if HARDWARE.get_device_type() == 'mici':
         Priority.LOW, VisualAlert.none, AudibleAlert.none, .1),
     },
     EventName.laneChangeBlocked: {
-      ET.WARNING: Alert(
-        "Car in Blindspot",
-        "",
-        AlertStatus.userPrompt, AlertSize.small,
-        Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1),
+      ET.WARNING: lane_change_blocked_alert,
     },
     EventName.steerSaturated: {
       ET.WARNING: Alert(
