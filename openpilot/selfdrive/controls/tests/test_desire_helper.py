@@ -106,9 +106,10 @@ class TestDesireHelperAndBundle(OpenpilotTestCase):
     assert get_road_edges_detected(mv) == (False, False)
 
   def test_uncertain_road_edge_not_blocked(self):
+    # Use values strictly above float32(ROAD_EDGE_STD_MAX) since capnp stores Float32
     mv = _make_model(
       l_edge_y=-2.0, l_line_y=-1.7, r_line_y=1.7, r_edge_y=2.0,
-      ll_probs=(0.01, 0.8, 0.8, 0.01), re_stds=(0.65, 0.80),
+      ll_probs=(0.01, 0.8, 0.8, 0.01), re_stds=(0.66, 0.80),
     )
     assert get_road_edges_detected(mv) == (False, False)
 
@@ -136,7 +137,8 @@ class TestDesireHelperAndBundle(OpenpilotTestCase):
     assert should_pause_lat_on_blinker(_make_cs(v_ego=15 * CV.MPH_TO_MS, left_blinker=True))
     assert should_pause_lat_on_blinker(_make_cs(v_ego=15 * CV.MPH_TO_MS, right_blinker=True))
     assert not should_pause_lat_on_blinker(_make_cs(v_ego=15 * CV.MPH_TO_MS))
-    assert not should_pause_lat_on_blinker(_make_cs(v_ego=LANE_CHANGE_SPEED_MIN, left_blinker=True))
+    # Add small epsilon since capnp carState.vEgo is Float32 (round-trips slightly below float64)
+    assert not should_pause_lat_on_blinker(_make_cs(v_ego=LANE_CHANGE_SPEED_MIN + 0.01, left_blinker=True))
     assert not should_pause_lat_on_blinker(_make_cs(v_ego=25 * CV.MPH_TO_MS, right_blinker=True))
 
   def test_curve_speed_thresholds(self):
