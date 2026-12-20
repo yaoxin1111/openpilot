@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 
+from opendbc.car.structs import CarParams
 from panda import Panda, PandaDFU
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
@@ -11,20 +12,32 @@ from openpilot.common.hardware import HARDWARE
 from openpilot.common.swaglog import cloudlog
 
 
-def panda_ready() -> bool:
+def panda_ready(require_clean: bool = False) -> bool:
   """Is the panda up and running the firmware we ship?"""
   try:
     # a healthy panda answers on SPI within ~200ms of reset
     if not Panda.wait_for_panda(None, timeout=1):
       cloudlog.warning("no panda found")
       return False
-    with Panda(cli=False) as p:
+    with Panda(cli=False, disable_checks=False) as p:
       if p.bootstub:
         cloudlog.warning(f"panda stuck in bootstub, version {p.get_version()}")
         return False
       if not p.up_to_date():
         cloudlog.warning(f"panda firmware out of date, version {p.get_version()}")
         return False
+      if require_clean:
+        health = p.health()
+        clean = (
+          not health["heartbeat_lost"]
+          and health["faults"] == 0
+          and health["fault_status"] == 0
+          and not health["controls_allowed"]
+          and health["safety_mode"] in (CarParams.SafetyModel.silent, CarParams.SafetyModel.noOutput)
+        )
+        if not clean:
+          cloudlog.warning(f"panda not in clean boot state, resetting: {health}")
+          return False
       return True
   except Exception:
     # e.g. SPI protocol mismatch with old firmware
@@ -62,7 +75,7 @@ def main() -> None:
   # check health for lost heartbeat
   try:
     for s in Panda.list():
-      with Panda(s) as p:
+      with Panda(s, disable_checks=False) as p:
         health = p.health()
         if p.is_internal() and health["heartbeat_lost"]:
           Params().put_bool("PandaHeartbeatLost", True, block=True)
@@ -74,12 +87,18 @@ def main() -> None:
   while not do_exit:
     try:
       cloudlog.event("pandad.flash_and_connect", count=count)
+      first_connect = (count == 0)
       count += 1
 
-      HARDWARE.reset_internal_panda()
-      if not panda_ready():
-        flash_panda()
-        assert panda_ready(), "panda not ready after flashing"
+      # Skip resetting a healthy, up-to-date panda on initial connect so
+      # boot-time Prius DSU keep-alive (0x343) does not drop out for ~350-450 ms.
+      if first_connect and panda_ready(require_clean=True):
+        cloudlog.info("panda already ready, skipping internal reset")
+      else:
+        HARDWARE.reset_internal_panda()
+        if not panda_ready():
+          flash_panda()
+          assert panda_ready(), "panda not ready after flashing"
 
       # run real pandad
       os.environ['MANAGER_DAEMON'] = 'pandad'
